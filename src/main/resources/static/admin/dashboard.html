@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - Campus Recruitment</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container">
+      <a class="navbar-brand" href="/admin/dashboard.html">Admin Dashboard</a>
+      <div class="navbar-nav ms-auto">
+        <span class="nav-link" id="userName"></span>
+        <a class="btn btn-outline-danger btn-sm" href="/index.html" id="logoutBtn">Logout</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container my-4">
+    <div class="dashboard-header">
+      <h5>Training & Placement - Admin</h5>
+    </div>
+
+    <div class="row mb-4">
+  <div class="col-md-3 mb-2">
+    <a href="/admin/add-company.html" class="btn btn-primary w-100">Add Company</a>
+  </div>
+  <div class="col-md-3 mb-2">
+    <a href="/admin/create-drive.html" class="btn btn-primary w-100">Create Drive</a>
+  </div>
+  <div class="col-md-3 mb-2">
+    <button class="btn btn-success w-100" onclick="exportReport()">Export Report</button>
+  </div>
+</div>
+
+    <div class="row mb-4" id="statsRow">
+      <div class="col-md-3"><div class="card p-3"><h6>Total Students</h6><p class="mb-0 fs-4" id="statStudents">-</p></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Placed</h6><p class="mb-0 fs-4" id="statPlaced">-</p></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Companies</h6><p class="mb-0 fs-4" id="statCompanies">-</p></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Highest Package (LPA)</h6><p class="mb-0 fs-4" id="statPackage">-</p></div></div>
+    </div>
+    <div class="row mb-4">
+  <div class="col-md-12">
+    <div class="card p-3">
+      <h5>Branch-wise Placement Percentage</h5>
+      <canvas id="branchPlacementChart" height="100"></canvas>
+    </div>
+  </div>
+</div>
+     
+ <div class="row mb-4">
+  <div class="col-md-12">
+    <div class="card p-3">
+      <h5>Year-wise Placements</h5>
+      <canvas id="yearPlacementChart" height="100"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h5>Placement Distribution</h5>
+      <canvas id="placementPieChart" style="max-height: 250px;"></canvas>
+    </div>
+  </div>
+</div>
+
+    <ul class="nav nav-tabs" role="tablist">
+      <li class="nav-item"><a class="nav-link active" href="#" data-tab="students">View Students</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" data-tab="drives">Publish Drive</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" data-tab="pending">Pending Approvals</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" data-tab="verification">Document Verification</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" data-tab="applications">Applications</a></li>
+    </ul>
+    <div id="tabContent" class="card p-3 mt-2"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    if (!requireAuth('ADMIN')) throw new Error('Access denied');
+
+    var user = getCurrentUser();
+    document.getElementById('userName').textContent = user.name + ' (' + user.role + ')';
+
+    document.getElementById('logoutBtn').addEventListener('click', function (e) {
+      e.preventDefault();
+      clearAuth();
+      window.location.href = '/index.html';
+    });
+
+    async function loadReport() {
+      try {
+        var report = await api('/admin/report');
+        document.getElementById('statStudents').textContent = report.totalStudents;
+        document.getElementById('statPlaced').textContent = report.totalPlaced;
+        document.getElementById('statCompanies').textContent = report.totalCompanies;
+        document.getElementById('statPackage').textContent = report.highestPackage != null ? report.highestPackage : '-';
+      
+      // 🔥 Draw chart
+const ctx = document.getElementById('branchPlacementChart');
+
+if (ctx) {
+  const rawData = report.branchWisePlacementPercent || {};
+
+const grouped = {};
+
+Object.keys(rawData).forEach(function (key) {
+  const upperKey = key.toUpperCase();
+
+  if (!grouped[upperKey]) {
+    grouped[upperKey] = rawData[key];
+  }
+});
+
+const labels = Object.keys(grouped);
+const values = Object.values(grouped);
+
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Placement %',
+        data: values
+      }]
+    },
+    options: {
+      scales: {
+        y: {
+          beginAtZero: true,
+          max: 100
+        }
+      }
+    }
+  });
+}
+const yearCanvas = document.getElementById('yearPlacementChart');
+
+if (yearCanvas) {
+  if (window.yearChartInstance) {
+    window.yearChartInstance.destroy();
+  }
+
+  const yearData = report.yearWisePlacements || {};
+  const yearLabels = Object.keys(yearData);
+  const yearValues = Object.values(yearData);
+
+  window.yearChartInstance = new Chart(yearCanvas, {
+    type: 'bar',
+    data: {
+      labels: yearLabels,
+      datasets: [{
+        label: 'Placed Students',
+        data: yearValues
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: {
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+const pieCanvas = document.getElementById('placementPieChart');
+
+if (pieCanvas) {
+  if (window.placementPieInstance) {
+    window.placementPieInstance.destroy();
+  }
+
+  const placed = report.totalPlaced || 0;
+  const notPlaced = (report.totalStudents || 0) - placed;
+
+  window.placementPieInstance = new Chart(pieCanvas, {
+    type: 'pie',
+    data: {
+      labels: ['Placed', 'Not Placed'],
+      datasets: [{
+        data: [placed, notPlaced]
+      }]
+    },
+    options: {
+      responsive: true
+    }
+  });
+}
+      
+      
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    
+    function exportReport() {
+  window.open('/api/admin/report/export', '_blank');
+}
+    
+
+    async function loadStudents() {
+      var content = document.getElementById('tabContent');
+      content.innerHTML = '<p>Loading...</p>';
+      try {
+        var list = await api('/admin/students');
+        var html = '<table class="table table-bordered"><thead><tr><th>Name</th><th>Email</th><th>Approved</th><th>Action</th></tr></thead><tbody>';        list.forEach(function (u) {
+          html += '<tr><td>' + u.name + '</td><td>' + u.email + '</td><td>' + (u.approved ? 'Yes' : 'No') + '</td><td><button class="btn btn-sm btn-danger" onclick="deleteStudent(' + u.id + ')">Delete</button></td></tr>';
+        });
+        html += '</tbody></table>';
+        content.innerHTML = html;
+      } catch (err) {
+        content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+      }
+    }
+
+    async function loadDrives() {
+      var content = document.getElementById('tabContent');
+      content.innerHTML = '<p>Loading...</p>';
+      try {
+        var list = await api('/admin/drives');
+        var html = '<table class="table table-bordered"><thead><tr><th>Job Title</th><th>Company</th><th>Package</th><th>Date</th><th>Published</th><th>Applied</th><th>Selected</th><th>Action</th></tr></thead><tbody>';        list.forEach(function (d) {
+        html += '<tr><td>' + d.jobTitle + '</td><td>' + d.companyName + '</td><td>' + (d.packageOffered != null ? d.packageOffered : '-') + '</td><td>' + (d.driveDate || '-') + '</td><td>' + (d.published ? 'Yes' : 'No') + '</td><td>' + (d.appliedCount || 0) + '</td><td>' + (d.selectedCount || 0) + '</td><td>';          
+        if (!d.published) {
+  html += '<button class="btn btn-sm btn-success me-1" onclick="publishDrive(' + d.id + ')">Publish</button>';
+} else {
+  html += '<span class="badge bg-success me-1">Published</span>';
+  if ((d.appliedCount || 0) === 0 && (d.selectedCount || 0) === 0) {
+    html += '<button class="btn btn-sm btn-danger" onclick="deleteDrive(' + d.id + ')">Delete</button>';
+  } else {
+   html += '<span class="badge bg-secondary">In Use</span>';
+  }
+}
+          html += '</td></tr>';
+        });
+        html += '</tbody></table>';
+        content.innerHTML = html;
+      } catch (err) {
+        content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+      }
+    }
+
+    function publishDrive(id) {
+      api('/admin/drives/' + id + '/publish', { method: 'PUT' })
+        .then(function () { loadDrives(); loadReport(); })
+        .catch(function (err) { alert(err.message); });
+    }
+    function deleteDrive(id) {
+  if (!confirm('Are you sure you want to delete this drive?')) return;
+
+  api('/admin/drives/' + id, {
+    method: 'DELETE'
+  })
+  .then(function () {
+    alert('Drive deleted successfully');
+    loadDrives();
+    loadReport();
+  })
+  .catch(function (err) {
+    alert(err.message);
+  });
+}
+
+
+function deleteStudent(id) {
+  if (!confirm('Are you sure you want to delete this student?')) return;
+
+  api('/admin/students/' + id, {
+    method: 'DELETE'
+  })
+  .then(function () {
+    alert('Student deleted successfully');
+    loadStudents();
+    loadReport();
+  })
+  .catch(function (err) {
+    alert(err.message);
+  });
+}
+    async function loadPending() {
+      var content = document.getElementById('tabContent');
+      content.innerHTML = '<p>Loading...</p>';
+      try {
+        var list = await api('/admin/pending-approvals');
+        var html = '<table class="table table-bordered"><thead><tr><th>Name</th><th>Email</th><th>Branch</th><th>Batch</th><th>Approved</th><th>Documents</th><th>Action</th></tr></thead><tbody>';        list.forEach(function (u) {
+      html += '<tr>'
+            + '<td>' + u.name + '</td>'
+            + '<td>' + u.email + '</td>'
+            + '<td>' + (u.branch || '-') + '</td>'
+            + '<td>' + (u.batch || '-') + '</td>'
+            + '<td>' + (u.approved ? 'Yes' : 'No') + '</td>'
+            + '<td>' + (u.documentsVerified ? 'Verified' : 'Pending') + '</td>'
+            + '<td>'
+            + '<button class="btn btn-sm btn-primary me-1" onclick="viewStudent(' + u.id + ')">View</button>'
+            + '<button class="btn btn-sm btn-success" onclick="approveUser(' + u.id + ')">Approve</button>'
+            + '</td>'
+            + '</tr>';        });
+        html += '</tbody></table>';
+        content.innerHTML = html;
+      } catch (err) {
+        content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+      }
+    }
+
+    async function loadVerification() {
+  var content = document.getElementById('tabContent');
+  content.innerHTML = '<p>Loading verification students...</p>';
+
+  try {
+    var list = await api('/admin/students');
+
+    var html = '<h5 class="mb-3">Document Verification</h5>';
+    html += '<table class="table table-bordered">';
+    html += '<thead><tr><th>Name</th><th>Email</th><th>Branch</th><th>Batch</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+    list.forEach(function (u) {
+      html += '<tr>'
+  + '<td>' + u.name + '</td>'
+  + '<td>' + u.email + '</td>'
+  + '<td>' + (u.branch || '-') + '</td>'
+  + '<td>' + (u.batch || '-') + '</td>'
+  + '<td>' + getStatusBadge(u.verificationStatus) + '</td>'
+  + '<td><button class="btn btn-sm btn-primary" onclick="viewStudent(' + u.id + ')">View</button></td>'
+  + '</tr>';
+    });
+
+    html += '</tbody></table>';
+    content.innerHTML = html;
+  } catch (err) {
+    content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+  }
+}
+
+    function approveUser(userId) {
+      api('/admin/users/' + userId + '/approve', { method: 'POST' })
+        .then(function () { loadPending(); loadReport(); })
+        .catch(function (err) { alert(err.message); });
+    }
+
+    async function loadApplications() {
+      var content = document.getElementById('tabContent');
+      content.innerHTML = '<p>Loading...</p>';
+      try {
+        var list = await api('/admin/applications');
+        var html = '<table class="table table-bordered"><thead><tr><th>Student</th><th>Drive</th><th>Company</th><th>Package</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+          list.forEach(function (a) {
+          html += '<tr><td>' + a.studentName + '</td><td>' + a.driveTitle + '</td><td>' + a.companyName + '</td><td>' + (a.packageAmount != null ? a.packageAmount : '-') + '</td><td>' + a.status + '</td><td>';
+// ALWAYS SHOW ALL 3 BUTTONS
+html += '<button class="btn btn-sm btn-success me-1" onclick="updateStatus(' + a.id + ', \'SHORTLISTED\')">Shortlist</button>';
+html += '<button class="btn btn-sm btn-danger me-1" onclick="updateStatus(' + a.id + ', \'REJECTED\')">Reject</button>';
+html += '<button class="btn btn-sm btn-primary" onclick="markPlaced(' + a.id + ')">Select</button>';
+
+html += '</td></tr>';        });
+        html += '</tbody></table>';
+        content.innerHTML = html;
+      } catch (err) {
+        content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+      }
+    }
+
+    function updateStatus(appId, status) {
+  api('/admin/applications/' + appId + '/status?status=' + status, {
+    method: 'PUT'
+  })
+  .then(function () {
+    alert('Status updated');
+    loadApplications();
+  })
+  .catch(function (e) {
+    alert(e.message);
+  });
+}
+function markPlaced(applicationId) {
+  api('/admin/applications/' + applicationId + '/place', {
+    method: 'POST'
+  })
+  .then(function () {
+    alert('Student marked as placed');
+    loadApplications();
+    loadReport();
+  })
+  .catch(function (e) {
+    alert(e.message);
+  });
+}
+
+
+async function viewStudent(studentId) {
+  window.currentVerificationStudentId = studentId;
+  var content = document.getElementById('tabContent');
+  content.innerHTML = '<p>Loading student details...</p>';
+
+  try {
+    var s = await api('/admin/students/' + studentId);
+
+  var html = `
+  <h4>Student Details</h4>
+  <div class="mb-3">
+    <strong>Name:</strong> ${s.name}<br>
+    <strong>Email:</strong> ${s.email}<br>
+    <strong>Branch:</strong> ${s.branch || '-'}<br>
+    <strong>Batch:</strong> ${s.batch || '-'}<br>
+    <strong>CGPA:</strong> ${s.cgpa || '-'}<br>
+    <strong>Backlogs:</strong> ${s.backlogs || 0}<br>
+    <strong>Resume:</strong> ${s.resumePath ? `<a href="${s.resumePath}" target="_blank">View Resume</a>` : 'Not uploaded'}<br>
+  </div>
+
+      <h5>Documents</h5>
+      <table class="table table-bordered">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>File</th>
+            <th>Status</th>
+            <th>Remark</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    s.documents.forEach(function (doc) {
+      html += `
+  <tr>
+    <td>${doc.documentType}</td>
+    <td><a href="${doc.filePath}" target="_blank">View</a></td>
+    <td>${doc.status}</td>
+    <td>${doc.adminRemark || '-'}</td>
+    <td>
+      <button class="btn btn-sm btn-success me-1" onclick="verifyDoc(${doc.id})">Verify</button>
+      <button class="btn btn-sm btn-danger" onclick="rejectDoc(${doc.id})">Reject</button>
+    </td>
+  </tr>
+`;
+    });
+
+    html += `</tbody></table>`;
+    html += '<h5 class="mt-4">Education Details</h5>';
+
+if (s.education && s.education.length > 0) {
+
+  html += '<table class="table table-bordered">';
+  html += '<thead><tr><th>Level</th><th>Course</th><th>Institute</th><th>Score</th><th>Year</th></tr></thead><tbody>';
+
+  s.education.forEach(function (e) {
+
+    let score = '-';
+
+    if (e.scoreType && e.scoreValue) {
+      score = e.scoreType + ' : ' + e.scoreValue;
+    } else if (e.percentage) {
+      score = 'Percentage : ' + e.percentage;
+    }
+
+    html += '<tr>'
+      + '<td>' + e.level + '</td>'
+      + '<td>' + (e.courseName || '-') + '</td>'
+      + '<td>' + (e.instituteName || '-') + '</td>'
+      + '<td>' + score + '</td>'
+      + '<td>' + (e.passingYear || '-') + '</td>'
+      + '</tr>';
+  });
+
+  html += '</tbody></table>';
+
+} else {
+  html += '<p class="text-warning">No education details available</p>';
+}
+    html += `
+      <button class="btn btn-primary" onclick="loadPending()">⬅ Back</button>
+    `;
+
+    content.innerHTML = html;
+
+  } catch (err) {
+    content.innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+  }
+}
+
+function verifyDoc(docId) {
+  api('/admin/documents/' + docId + '/verify', {
+    method: 'PUT'
+  })
+  .then(function () {
+    alert('Document verified');
+    var currentStudentId = window.currentVerificationStudentId;
+    if (currentStudentId) {
+      viewStudent(currentStudentId);
+    }
+  })
+  .catch(function (err) {
+    alert(err.message);
+  });
+}
+
+function rejectDoc(docId) {
+  var remark = prompt("Enter reason for rejection:");
+
+  if (!remark) {
+    alert("Remark is required");
+    return;
+  }
+
+  api('/admin/documents/' + docId + '/reject?remark=' + encodeURIComponent(remark), {
+    method: 'PUT'
+  })
+  .then(function () {
+    alert('Document rejected');
+    var currentStudentId = window.currentVerificationStudentId;
+    if (currentStudentId) {
+      viewStudent(currentStudentId);
+    }
+  })
+  .catch(function (err) {
+    alert(err.message);
+  });
+}
+
+function getStatusBadge(status) {
+  if (status === 'VERIFIED') {
+    return '<span class="badge bg-success">VERIFIED</span>';
+  } else if (status === 'REJECTED') {
+    return '<span class="badge bg-danger">REJECTED</span>';
+  } else {
+    return '<span class="badge bg-warning text-dark">PENDING</span>';
+  }
+}
+
+    document.querySelectorAll('[data-tab]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.querySelectorAll('.nav-link').forEach(function (l) { l.classList.remove('active'); });
+        el.classList.add('active');
+        var tab = el.getAttribute('data-tab');
+        if (tab === 'students') loadStudents();
+        else if (tab === 'drives') loadDrives();
+        else if (tab === 'pending') loadPending();
+        else if (tab === 'verification') loadVerification();
+        else if (tab === 'applications') loadApplications();
+      });
+    });
+
+    loadReport();
+    loadStudents();
+  </script>
+</body>
+</html>
